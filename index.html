@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEON STORE — Inventario y Punto de Venta</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/css/styles.css" />
+</head>
+<body>
+  <div id="ls-login-overlay" class="ls-login-overlay" aria-modal="true" role="dialog">
+    <form id="ls-login-form" class="ls-login-card" autocomplete="off">
+      <h2>Iniciar sesión</h2>
+
+      <label for="ls-login-user">Usuario</label>
+      <input id="ls-login-user" name="usuario" type="text" required>
+
+      <label for="ls-login-pass">Contraseña</label>
+      <input id="ls-login-pass" name="contrasena" type="password" required>
+
+      <p id="ls-login-error" class="ls-login-error" hidden>Usuario o contraseña incorrectos.</p>
+
+      <button type="submit">Entrar</button>
+    </form>
+  </div>
+  <div class="app-shell">
+    <!-- Encabezado principal limpio con logo personalizable -->
+    <header class="top-bar">
+      <div class="brand-wrap">
+        <button type="button" class="brand-logo-btn" id="btnBrandLogo" title="Toca para poner o cambiar tu logo" aria-label="Cambiar logo de la tienda">
+          <span class="brand-initials" id="brandInitials">LS</span>
+          <img id="brandLogoImg" src="" alt="Logo LEON STORE" hidden />
+          <span class="brand-logo-badge" aria-hidden="true">📷</span>
+        </button>
+        <input type="file" id="logoFileInput" accept="image/*" hidden />
+
+        <div class="brand-title-block">
+          <h1>LEON STORE</h1>
+          <button type="button" class="logo-hint-link" id="btnLogoTextTrigger">
+            + Subir logo
+          </button>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button type="button" class="btn btn-secondary" id="btnExportBackup" title="Descargar copia de seguridad con prendas, ventas y logo">
+          Exportar respaldo
+        </button>
+        <button type="button" class="btn btn-secondary" id="btnImportBackup" title="Cargar copia de seguridad (.json)">
+          Importar respaldo
+        </button>
+        <input type="file" id="importBackupInput" accept=".json,application/json" hidden />
+        <button type="button" class="btn btn-secondary" id="btnKardex">
+          Historial (<span id="movCount">0</span>)
+        </button>
+        <button type="button" class="btn btn-primary" id="btnNewGarment">
+          + Registrar Prenda
+        </button>
+      </div>
+    </header>
+
+    <!-- Métricas clave -->
+    <section class="metrics-grid" aria-label="Indicadores de inventario">
+      <article class="metric-card">
+        <span class="metric-label">Existencias físicas</span>
+        <strong class="metric-value" id="mUnits">0</strong>
+        <span class="metric-hint" id="mRefs">0 referencias activas</span>
+      </article>
+
+      <article class="metric-card">
+        <span class="metric-label">Capital en costo</span>
+        <strong class="metric-value" id="mCost">$0</strong>
+        <span class="metric-hint">Inversión actual en mercancía</span>
+      </article>
+
+      <article class="metric-card">
+        <span class="metric-label">Valor de venta</span>
+        <strong class="metric-value accent-cyan" id="mRetail">$0</strong>
+        <span class="metric-hint" id="mMargin">Margen bruto est.: $0</span>
+      </article>
+
+      <article class="metric-card">
+        <span class="metric-label">Ventas registradas</span>
+        <strong class="metric-value accent-green" id="mSoldRevenue">$0</strong>
+        <span class="metric-hint" id="mSoldUnits">0 prendas vendidas</span>
+      </article>
+
+      <article class="metric-card">
+        <span class="metric-label">Ventas de hoy</span>
+        <strong class="metric-value accent-green" id="mTodayRevenue">$0</strong>
+        <span class="metric-hint" id="mTodayDetail">0 ventas · Efectivo $0 · Digital $0</span>
+      </article>
+
+      <article class="metric-card">
+        <span class="metric-label">Por reponer</span>
+        <strong class="metric-value accent-amber" id="mAlerts">0</strong>
+        <span class="metric-hint" id="mAlertsDetail">0 bajas · 0 agotadas</span>
+      </article>
+    </section>
+
+    <!-- Barra de filtros -->
+    <section class="filters-bar" aria-label="Buscar y filtrar prendas">
+      <div class="search-field">
+        <input
+          type="search"
+          id="searchInput"
+          class="field"
+          placeholder="Buscar por nombre, marca, color o nota..."
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="filter-controls">
+        <select id="categorySelect" class="field select-field" aria-label="Categoría">
+          <option value="ALL">Todas las categorías</option>
+          <option value="Camisetas">Camisetas</option>
+          <option value="Hoodies & Buzos">Hoodies & Buzos</option>
+          <option value="Pantalones & Cargos">Pantalones & Cargos</option>
+          <option value="Chaquetas">Chaquetas</option>
+          <option value="Calzado">Calzado</option>
+          <option value="Accesorios">Accesorios</option>
+        </select>
+
+        <select id="sizeSelect" class="field select-field" aria-label="Talla">
+          <option value="ALL">Todas las tallas</option>
+          <option value="XS">XS</option>
+          <option value="S">S</option>
+          <option value="M">M</option>
+          <option value="L">L</option>
+          <option value="XL">XL</option>
+          <option value="Única">Única</option>
+          <option value="30">30</option>
+          <option value="32">32</option>
+          <option value="34">34</option>
+          <option value="39">39</option>
+          <option value="40">40</option>
+          <option value="41">41</option>
+          <option value="42">42</option>
+        </select>
+
+        <select id="sortSelect" class="field select-field" aria-label="Ordenar">
+          <option value="updated-desc">Actualizados recientemente</option>
+          <option value="stock-asc">Menor stock primero</option>
+          <option value="stock-desc">Mayor stock primero</option>
+          <option value="price-desc">Mayor precio de venta</option>
+          <option value="name-asc">Nombre (A–Z)</option>
+        </select>
+
+        <button type="button" class="toggle-chip" id="btnOnlyAlerts">
+          Alertas de stock
+        </button>
+      </div>
+    </section>
+
+    <!-- Tabla para escritorio -->
+    <div class="desktop-table-wrap">
+      <table class="inv-table">
+        <thead>
+          <tr>
+            <th>Foto</th>
+            <th>Prenda</th>
+            <th>Categoría</th>
+            <th>Talla / Color</th>
+            <th>Costo</th>
+            <th>Venta</th>
+            <th>Stock</th>
+            <th>Estado</th>
+            <th class="align-right">Gestión</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+
+    <!-- Tarjetas para celular -->
+    <div class="mobile-list" id="mobileList"></div>
+  </div>
+
+  <!-- Modal: Crear o editar prenda -->
+  <div class="backdrop" id="garmentModal" role="dialog" aria-modal="true" aria-labelledby="garmentModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="garmentModalTitle">Registrar Prenda</h2>
+        <button type="button" class="close-x" id="closeGarmentModal" aria-label="Cerrar ventana">&times;</button>
+      </div>
+
+      <form id="garmentForm">
+        <div class="modal-body">
+          <input type="hidden" id="editId" />
+          <div class="form-grid">
+            <!-- Selector de Foto desde Cámara o Galería -->
+            <div class="form-col span-2">
+              <label>Foto de la prenda (Cámara o Galería)</label>
+              <div class="photo-uploader" id="photoUploaderBox">
+                <input type="file" id="fPhoto" accept="image/*" hidden />
+                <div class="photo-preview-wrap" id="photoPreviewWrap" hidden>
+                  <img id="photoPreviewImg" src="" alt="Vista previa de la prenda" />
+                  <div class="photo-actions-overlay">
+                    <button type="button" class="mini-btn" id="btnChangePhoto">Cambiar foto</button>
+                    <button type="button" class="mini-btn del" id="btnRemovePhoto">Quitar</button>
+                  </div>
+                </div>
+                <button type="button" class="photo-drop-btn" id="btnSelectPhoto">
+                  <span class="photo-icon">📷</span>
+                  <strong>Tomar foto o elegir de galería</strong>
+                  <small>Optimización automática para celular</small>
+                </button>
+              </div>
+            </div>
+
+            <div class="form-col">
+              <label for="fName">Nombre de la prenda *</label>
+              <input type="text" id="fName" class="field" required placeholder="Ej. Hoodie Oversize 480g" />
+            </div>
+
+            <div class="form-col">
+              <label for="fBrand">Marca / Línea</label>
+              <input type="text" id="fBrand" class="field" placeholder="Ej. Leon Store" />
+            </div>
+
+            <div class="form-col">
+              <label for="fCategory">Categoría *</label>
+              <select id="fCategory" class="field" required>
+                <option value="Camisetas">Camisetas</option>
+                <option value="Hoodies & Buzos">Hoodies & Buzos</option>
+                <option value="Pantalones & Cargos">Pantalones & Cargos</option>
+                <option value="Chaquetas">Chaquetas</option>
+                <option value="Calzado">Calzado</option>
+                <option value="Accesorios">Accesorios</option>
+              </select>
+            </div>
+
+            <div class="form-col">
+              <label for="fSize">Talla *</label>
+              <input type="text" id="fSize" class="field" required list="sizeSuggestions" placeholder="M, L, 32, 41..." />
+              <datalist id="sizeSuggestions">
+                <option value="XS"></option>
+                <option value="S"></option>
+                <option value="M"></option>
+                <option value="L"></option>
+                <option value="XL"></option>
+                <option value="Única"></option>
+                <option value="30"></option>
+                <option value="32"></option>
+                <option value="34"></option>
+                <option value="40"></option>
+                <option value="41"></option>
+                <option value="42"></option>
+              </datalist>
+            </div>
+
+            <div class="form-col">
+              <label for="fColor">Color *</label>
+              <input type="text" id="fColor" class="field" required placeholder="Ej. Negro lavado" />
+            </div>
+
+            <div class="form-col">
+              <label for="fMinStock">Alerta stock bajo *</label>
+              <input type="number" id="fMinStock" class="field" min="0" max="999" value="5" required />
+            </div>
+
+            <div class="form-col">
+              <label for="fStock">Stock inicial *</label>
+              <input type="number" id="fStock" class="field" min="0" step="1" value="1" required />
+            </div>
+
+            <div class="form-col">
+              <label for="fCost">Costo unitario (COP) *</label>
+              <input type="number" id="fCost" class="field" min="0" step="100" required placeholder="50000" />
+            </div>
+
+            <div class="form-col span-2">
+              <label for="fPrice">Precio de venta (COP) *</label>
+              <input type="number" id="fPrice" class="field" min="0" step="100" required placeholder="110000" />
+            </div>
+
+            <div class="form-col span-2">
+              <label for="fNotes">Notas internas (lote, proveedor, ubicación)</label>
+              <input type="text" id="fNotes" class="field" placeholder="Ej. Estante 2B · Lote diciembre" />
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-foot">
+          <button type="button" class="btn btn-secondary" id="cancelGarmentModal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar en inventario</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Registrar movimiento de stock (Venta / Entrada / Ajuste) -->
+  <div class="backdrop" id="movementModal" role="dialog" aria-modal="true" aria-labelledby="movModalTitle">
+    <div class="modal-card modal-narrow">
+      <div class="modal-head">
+        <h2 id="movModalTitle">Movimiento de Stock</h2>
+        <button type="button" class="close-x" id="closeMovementModal" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <form id="movementForm">
+        <div class="modal-body">
+          <input type="hidden" id="movGarmentId" />
+          <p class="mov-garment-summary" id="movGarmentSummary"></p>
+
+          <div class="form-grid">
+            <div class="form-col">
+              <label for="movType">Tipo de movimiento</label>
+              <select id="movType" class="field">
+                <option value="SALE">Venta (- stock)</option>
+                <option value="RESTOCK">Entrada / Compra (+ stock)</option>
+                <option value="ADJUST">Ajuste / Corrección</option>
+              </select>
+            </div>
+
+            <div class="form-col">
+              <label for="movQty">Cantidad de unidades *</label>
+              <input type="number" id="movQty" class="field" min="1" step="1" value="1" required />
+            </div>
+
+            <div class="form-col" id="payMethodWrap">
+              <label for="movPayMethod">Método de pago</label>
+              <select id="movPayMethod" class="field">
+                <option value="Efectivo">Efectivo</option>
+                <option value="Transferencia">Transferencia / Nequi / Daviplata</option>
+              </select>
+            </div>
+
+            <div class="form-col" id="saleTotalWrap">
+              <label>Total a cobrar</label>
+              <div class="field" id="movSaleTotal" style="font-weight:700; color:var(--cyan);">$0</div>
+            </div>
+
+            <div class="form-col span-2" id="cashCalcWrap">
+              <label for="movCashReceived">Con cuánto paga el cliente (COP)</label>
+              <input type="number" id="movCashReceived" class="field" min="0" step="100" placeholder="Ej. 100000" />
+              <div class="quick-cash-row" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;">
+                <button type="button" class="mini-btn" data-cash="exact">Exacto</button>
+                <button type="button" class="mini-btn" data-cash="20000">$20.000</button>
+                <button type="button" class="mini-btn" data-cash="50000">$50.000</button>
+                <button type="button" class="mini-btn" data-cash="100000">$100.000</button>
+              </div>
+              <p id="movChangePreview" style="margin-top:8px; font-weight:700; font-size:0.95rem;"></p>
+            </div>
+
+            <div class="form-col span-2" id="buyerNameWrap">
+              <label for="movBuyer">Nombre del comprador (opcional)</label>
+              <input type="text" id="movBuyer" class="field" list="buyerSuggestions" placeholder="Ej. Carlos Pérez, María Gómez..." />
+              <datalist id="buyerSuggestions"></datalist>
+            </div>
+
+            <div class="form-col span-2">
+              <label for="movReason">Detalle o referencia</label>
+              <input type="text" id="movReason" class="field" placeholder="Ej. Venta mostrador, Nequi, devolución..." />
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-foot">
+          <button type="button" class="btn btn-secondary" id="cancelMovementModal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Aplicar movimiento</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Historial (Kardex) -->
+  <div class="backdrop" id="kardexModal" role="dialog" aria-modal="true" aria-labelledby="kardexTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h2 id="kardexTitle">Historial de Movimientos — LEON STORE</h2>
+        <button type="button" class="close-x" id="closeKardexModal" aria-label="Cerrar">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="kardex-toolbar">
+          <span class="muted-text" id="kardexSummaryText">Últimos movimientos registrados en este dispositivo</span>
+          <button type="button" class="btn btn-danger-soft" id="btnClearHistory">Limpiar historial</button>
+        </div>
+        <div class="kardex-list" id="kardexList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Ver foto en grande (Lightbox) -->
+  <div class="backdrop" id="photoLightbox" role="dialog" aria-modal="true" aria-label="Foto ampliada">
+    <div class="lightbox-card">
+      <button type="button" class="close-x lightbox-close" id="closeLightbox" aria-label="Cerrar imagen">&times;</button>
+      <img id="lightboxImg" src="" alt="Prenda ampliada" />
+      <p id="lightboxCaption"></p>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>
