@@ -332,6 +332,10 @@ function renderMetrics() {
   const soldUnits = saleMovs.reduce((sum, m) => sum + Math.abs(Number(m.deltaQty)), 0);
   const soldRevenue = saleMovs.reduce((sum, m) => sum + Number(m.totalValue || 0), 0);
 
+  const expenseMovs = movements.filter(m => m.type === 'EXPENSE');
+  const totalExpenses = expenseMovs.reduce((sum, m) => sum + Number(m.totalValue || 0), 0);
+  const netProfit = soldRevenue - totalExpenses;
+
   document.getElementById('mUnits').textContent = totalUnits.toLocaleString('es-CO');
   document.getElementById('mRefs').textContent = `${garments.length} ${garments.length === 1 ? 'referencia activa' : 'referencias activas'}`;
   document.getElementById('mCost').textContent = formatCOP(totalCost);
@@ -339,6 +343,13 @@ function renderMetrics() {
   document.getElementById('mMargin').textContent = `Margen bruto est.: ${formatCOP(margin)}`;
   document.getElementById('mSoldRevenue').textContent = formatCOP(soldRevenue);
   document.getElementById('mSoldUnits').textContent = `${soldUnits} ${soldUnits === 1 ? 'prenda vendida' : 'prendas vendidas'}`;
+
+  const mExpensesEl = document.getElementById('mExpenses');
+  const mExpensesDetailEl = document.getElementById('mExpensesDetail');
+  const mNetProfitEl = document.getElementById('mNetProfit');
+  if (mExpensesEl) mExpensesEl.textContent = formatCOP(totalExpenses);
+  if (mExpensesDetailEl) mExpensesDetailEl.textContent = `${expenseMovs.length} ${expenseMovs.length === 1 ? 'compra / gasto' : 'compras / gastos'}`;
+  if (mNetProfitEl) mNetProfitEl.textContent = formatCOP(netProfit);
   document.getElementById('mAlerts').textContent = lowCount + outCount;
   document.getElementById('mAlertsDetail').textContent = `${lowCount} bajas · 0 agotadas`.replace('0 agotadas', `${outCount} agotadas`);
   document.getElementById('movCount').textContent = movements.length;
@@ -837,23 +848,29 @@ function openKardex() {
     const labels = {
       CREATE: 'Alta',
       SALE: 'Venta',
+      EXPENSE: 'Egreso',
       RESTOCK: 'Entrada',
       ADJUST: 'Ajuste',
       EDIT: 'Edición'
     };
     listEl.innerHTML = movements.map(m => {
+      const isExpense = m.type === 'EXPENSE';
       const sign = m.deltaQty > 0 ? `+${m.deltaQty}` : `${m.deltaQty}`;
-      const totalTag = m.type === 'SALE' && m.totalValue > 0 ? ` · <strong>${formatCOP(m.totalValue)}</strong>` : '';
+      const totalTag = isExpense
+        ? `<strong>- ${formatCOP(m.totalValue || 0)}</strong>`
+        : (m.type === 'SALE' && m.totalValue > 0 ? ` · <strong>${formatCOP(m.totalValue)}</strong>` : '');
       const delTitle = m.type === 'SALE' ? 'Eliminar venta y devolver stock' : 'Eliminar movimiento';
+      const qtyHtml = isExpense ? `<span class="qty-pill" style="color:var(--red);">Egreso</span>` : `<span class="qty-pill">${sign} u.</span>`;
+      const valColor = isExpense ? 'var(--red)' : 'var(--green)';
       return `
         <div class="kardex-row">
           <div>
             <strong>[${escapeText(labels[m.type] || m.type)}] ${escapeText(m.name)}</strong>
-            <small>${formatDateTime(m.at)}${m.buyerName ? ' · <strong>Comprador: ' + escapeText(m.buyerName) + '</strong>' : ''}${m.reason ? ' · ' + escapeText(m.reason) : ''}</small>
+            <small>${formatDateTime(m.at)}${m.payMethod && isExpense ? ' · ' + escapeText(m.payMethod) : ''}${m.buyerName ? ' · <strong>Comprador: ' + escapeText(m.buyerName) + '</strong>' : ''}${m.reason ? ' · ' + escapeText(m.reason) : ''}</small>
           </div>
           <div style="text-align:right; white-space:nowrap;">
-            <span class="qty-pill">${sign} u.</span>
-            <div style="font-size:0.78rem; color:var(--green); margin-top:3px;">${totalTag}</div>
+            ${qtyHtml}
+            <div style="font-size:0.78rem; color:${valColor}; margin-top:3px;">${totalTag}</div>
             <div class="kardex-actions">
               <button type="button" class="kardex-del-btn" title="${delTitle}" onclick="deleteMovement('${escapeText(m.id)}')">Eliminar</button>
             </div>
@@ -1069,4 +1086,78 @@ function refreshBuyerSuggestions() {
   datalist.innerHTML = uniqueBuyers
     .map(name => `<option value="${escapeText(name)}"></option>`)
     .join('');
+}
+
+
+/* =========================================================
+   REGISTRO DE EGRESOS / COMPRAS DEL LOCAL
+   ========================================================= */
+const btnNewExpense = document.getElementById('btnNewExpense');
+const expenseModal = document.getElementById('expenseModal');
+const closeExpenseModalBtn = document.getElementById('closeExpenseModal');
+const cancelExpenseModalBtn = document.getElementById('cancelExpenseModal');
+const expenseForm = document.getElementById('expenseForm');
+
+function openExpenseModal() {
+  if (!expenseForm || !expenseModal) return;
+  expenseForm.reset();
+  expenseModal.classList.add('open');
+  const conceptInput = document.getElementById('eConcept');
+  if (conceptInput) conceptInput.focus();
+}
+
+function closeExpenseModal() {
+  if (expenseModal) expenseModal.classList.remove('open');
+}
+
+if (btnNewExpense) btnNewExpense.addEventListener('click', openExpenseModal);
+if (closeExpenseModalBtn) closeExpenseModalBtn.addEventListener('click', closeExpenseModal);
+if (cancelExpenseModalBtn) cancelExpenseModalBtn.addEventListener('click', closeExpenseModal);
+
+if (expenseModal) {
+  expenseModal.addEventListener('click', e => {
+    if (e.target === expenseModal) closeExpenseModal();
+  });
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeExpenseModal();
+});
+
+if (expenseForm) {
+  expenseForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    const concept = document.getElementById('eConcept').value.trim();
+    const amount = Math.max(0, parseFloat(document.getElementById('eAmount').value) || 0);
+    const payMethod = document.getElementById('eMethod').value;
+    const reason = document.getElementById('eReason').value.trim();
+
+    if (!concept || amount <= 0) {
+      toast('Ingresa un concepto y un monto válido');
+      return;
+    }
+
+    movements.unshift({
+      id: 'exp-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+      garmentId: null,
+      name: concept,
+      type: 'EXPENSE',
+      deltaQty: 0,
+      unitPrice: amount,
+      totalValue: amount,
+      payMethod,
+      buyerName: '',
+      reason,
+      at: Date.now()
+    });
+
+    if (movements.length > 300) {
+      movements = movements.slice(0, 300);
+    }
+
+    await persistAll();
+    renderMetrics();
+    closeExpenseModal();
+    toast(`Egreso registrado: -${formatCOP(amount)}`);
+  });
 }

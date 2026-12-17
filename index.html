@@ -55,6 +55,9 @@
         <button type="button" class="btn btn-secondary" id="btnKardex">
           Historial (<span id="movCount">0</span>)
         </button>
+        <button type="button" class="btn btn-danger-soft" id="btnNewExpense" title="Restar compra o gasto del local de las ganancias">
+          - Registrar Egreso
+        </button>
         <button type="button" class="btn btn-primary" id="btnNewGarment">
           + Registrar Prenda
         </button>
@@ -85,6 +88,18 @@
         <span class="metric-label">Ventas registradas</span>
         <strong class="metric-value accent-green" id="mSoldRevenue">$0</strong>
         <span class="metric-hint" id="mSoldUnits">0 prendas vendidas</span>
+      </article>
+
+      <article class="metric-card">
+        <span class="metric-label">Egresos del local</span>
+        <strong class="metric-value accent-red" id="mExpenses">$0</strong>
+        <span class="metric-hint" id="mExpensesDetail">0 compras / gastos</span>
+      </article>
+
+      <article class="metric-card">
+        <span class="metric-label">Ganancia neta (Caja)</span>
+        <strong class="metric-value accent-green" id="mNetProfit">$0</strong>
+        <span class="metric-hint">Ventas menos egresos</span>
       </article>
 
       <article class="metric-card">
@@ -388,6 +403,51 @@
       <button type="button" class="close-x lightbox-close" id="closeLightbox" aria-label="Cerrar imagen">&times;</button>
       <img id="lightboxImg" src="" alt="Prenda ampliada" />
       <p id="lightboxCaption"></p>
+    </div>
+  </div>
+
+  <!-- Modal: Registrar Egreso / Compra del Local -->
+  <div class="backdrop" id="expenseModal" role="dialog" aria-modal="true" aria-labelledby="expenseModalTitle">
+    <div class="modal-card modal-narrow">
+      <div class="modal-head">
+        <h2 id="expenseModalTitle">Registrar Egreso / Compra</h2>
+        <button type="button" class="close-x" id="closeExpenseModal" aria-label="Cerrar">&times;</button>
+      </div>
+
+      <form id="expenseForm">
+        <div class="modal-body">
+          <p class="mov-garment-summary">Este monto se restará automáticamente del total de ganancias (Caja).</p>
+          <div class="form-grid">
+            <div class="form-col span-2">
+              <label for="eConcept">Concepto / Detalle de la compra *</label>
+              <input type="text" id="eConcept" class="field" required placeholder="Ej. Compra de bolsas, insumos o mercancía" />
+            </div>
+
+            <div class="form-col">
+              <label for="eAmount">Monto (COP) *</label>
+              <input type="number" id="eAmount" class="field" min="1" step="100" required placeholder="50000" />
+            </div>
+
+            <div class="form-col">
+              <label for="eMethod">Método de pago</label>
+              <select id="eMethod" class="field">
+                <option value="Efectivo">Efectivo</option>
+                <option value="Transferencia">Transferencia / Nequi / Daviplata</option>
+              </select>
+            </div>
+
+            <div class="form-col span-2">
+              <label for="eReason">Nota adicional (opcional)</label>
+              <input type="text" id="eReason" class="field" placeholder="Ej. Factura #12, proveedor..." />
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-foot">
+          <button type="button" class="btn btn-secondary" id="cancelExpenseModal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Descontar de ganancias</button>
+        </div>
+      </form>
     </div>
   </div>
 

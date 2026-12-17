@@ -238,6 +238,7 @@ body {
 .accent-cyan { color: var(--cyan); }
 .accent-green { color: var(--green); }
 .accent-amber { color: var(--amber); }
+.accent-red { color: var(--red); }
 
 .metric-hint {
   font-size: 0.78rem;
