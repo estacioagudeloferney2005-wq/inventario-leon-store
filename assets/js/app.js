@@ -342,7 +342,15 @@ function renderMetrics() {
   const investedBase = remainingStockCost + soldCost;
   const totalCost = Math.max(0, investedBase - totalExpenses);
   const totalRetail = garments.reduce((sum, g) => sum + Number(g.price) * Number(g.stock), 0);
-  const margin = totalRetail - remainingStockCost;
+  const currentMargin = totalRetail - remainingStockCost;
+  const soldGain = saleMovs.reduce((sum, m) => {
+    const g = garments.find(item => item.id === m.garmentId);
+    const unitCost = g ? Number(g.cost || 0) : 0;
+    const unitPrice = Number(m.unitPrice || (g ? g.price : 0) || 0);
+    const qty = Math.abs(Number(m.deltaQty || 0));
+    return sum + Math.max(0, (unitPrice - unitCost) * qty);
+  }, 0);
+  const margin = Math.max(0, currentMargin + soldGain);
 
   const lowCount = garments.filter(g => g.stock > 0 && g.stock <= g.minStock).length;
   const outCount = garments.filter(g => g.stock === 0).length;
@@ -368,8 +376,8 @@ function renderMetrics() {
   if (mCostHint) {
     mCostHint.textContent = `Stock actual: ${formatCOP(remainingStockCost)} · Egresos: -${formatCOP(totalExpenses)}`;
   }
-  document.getElementById('mRetail').textContent = formatCOP(totalRetail);
-  document.getElementById('mMargin').textContent = `Margen bruto est.: ${formatCOP(margin)}`;
+  document.getElementById('mRetail').textContent = formatCOP(margin);
+  document.getElementById('mMargin').textContent = `Valor venta stock: ${formatCOP(totalRetail)}`;
   document.getElementById('mSoldRevenue').textContent = formatCOP(collectedRevenue);
   document.getElementById('mSoldUnits').textContent = `${soldUnits} ${soldUnits === 1 ? 'prenda vendida' : 'prendas vendidas'} · Facturado: ${formatCOP(soldRevenue)}`;
 
