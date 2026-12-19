@@ -287,9 +287,9 @@ function toast(msg) {
 }
 
 function recordMovement({ garmentId, name, type, deltaQty, unitPrice, reason, payMethod = 'Efectivo', buyerName = '', paidAmount = null }) {
-  const totalValue = type === 'SALE' ? Math.abs(deltaQty) * (Number(unitPrice) || 0) : 0;
+  const totalValue = type === 'SALE' ? Math.round(Math.abs(deltaQty) * (Number(unitPrice) || 0)) : 0;
   const finalPaid = type === 'SALE'
-    ? (paidAmount !== null ? Math.min(totalValue, Math.max(0, Number(paidAmount) || 0)) : totalValue)
+    ? (paidAmount !== null ? Math.round(Math.min(totalValue, Math.max(0, Number(paidAmount) || 0))) : totalValue)
     : 0;
   const remainingBalance = type === 'SALE' ? Math.max(0, totalValue - finalPaid) : 0;
 
@@ -679,8 +679,14 @@ function closeGarmentModal() {
   garmentModal.classList.remove('open');
 }
 
+let isSavingGarment = false;
 garmentForm.addEventListener('submit', async e => {
   e.preventDefault();
+  if (isSavingGarment) return;
+  isSavingGarment = true;
+  const submitBtn = garmentForm.querySelector('button[type="submit"]');
+  if (submitBtn) submitBtn.disabled = true;
+  try {
   const editId = document.getElementById('editId').value;
 
   const nextData = {
@@ -731,6 +737,10 @@ garmentForm.addEventListener('submit', async e => {
   await persistAll();
   render();
   closeGarmentModal();
+  } finally {
+    isSavingGarment = false;
+    if (submitBtn) submitBtn.disabled = false;
+  }
 });
 
 window.removeGarment = async function(id) {
@@ -891,20 +901,18 @@ movementForm.addEventListener('submit', async e => {
       return;
     }
     delta = -qty;
+    g.stock = Math.max(0, Number(g.stock) + delta);
   } else if (type === 'RESTOCK') {
     delta = qty;
     g.totalReceived = getGarmentTotalReceived(g) + qty;
+    g.stock = Math.max(0, Number(g.stock) + delta);
   } else {
     const newStock = Math.max(0, parseInt(document.getElementById('movQty').value, 10) || 0);
-    delta = newStock - g.stock;
+    delta = newStock - Number(g.stock);
     if (delta > 0) {
       g.totalReceived = getGarmentTotalReceived(g) + delta;
     }
     g.stock = newStock;
-  }
-
-  if (type !== 'ADJUST') {
-    g.stock = Math.max(0, g.stock + delta);
   }
   g.updatedAt = Date.now();
 
@@ -967,7 +975,7 @@ window.undoMistakeEntry = async function(garmentId) {
     toast(`"${g.name}" ya está en 0`);
     return;
   }
-  if (!confirm(`¿Corregir registro equivocado de "${g.name}"? Se restará 1 unidad del stock y del histórico.`)) return;
+  if (!confirm(`¿Eliminar 1 unidad registrada por error de "${g.name}"? Se restará 1 del stock y del histórico.`)) return;
 
   g.stock = Math.max(0, currentStock - 1);
   g.totalReceived = Math.max(g.stock, currentHist - 1);
@@ -1098,6 +1106,9 @@ document.addEventListener('keydown', e => {
     closeMovementModal();
     closeKardex();
     closeLightbox();
+    closeExpenseModal();
+    closeCreditsModal();
+    closeReceiptModal();
   }
 });
 
@@ -1142,7 +1153,6 @@ btnOnlyAlerts.addEventListener('click', () => {
     console.error('Fallo al iniciar almacenamiento:', err);
   }
   render();
-  renderAnalytics();
 })();
 
 (() => {
@@ -1314,10 +1324,6 @@ if (expenseModal) {
   });
 }
 
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') closeExpenseModal();
-});
-
 if (expenseForm) {
   expenseForm.addEventListener('submit', async e => {
     e.preventDefault();
@@ -1462,11 +1468,6 @@ if (creditsModal) {
     if (e.target === creditsModal) closeCreditsModal();
   });
 }
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') closeCreditsModal();
-});
-
-
 /* =========================================================
    PANEL DE ANALÍTICA (BI): GRÁFICA 7 DÍAS + TOP PRENDAS
    ========================================================= */
