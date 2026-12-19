@@ -317,6 +317,9 @@ function recordMovement({ garmentId, name, type, deltaQty, unitPrice, reason, pa
  * Etiqueta de disponibilidad que aparece justo al frente del nombre de cada prenda
  */
 function getGarmentTotalReceived(garment) {
+  if (garment.totalReceived !== undefined && garment.totalReceived !== null) {
+    return Math.max(0, Math.round(Number(garment.totalReceived) || 0));
+  }
   const gId = garment.id;
   const gMovs = movements.filter(m => m.garmentId === gId);
   const fromMovs = gMovs
@@ -325,10 +328,7 @@ function getGarmentTotalReceived(garment) {
   const histCorrections = gMovs
     .filter(m => m.type === 'HIST_FIX')
     .reduce((sum, m) => sum + Number(m.deltaQty || 0), 0);
-  const explicitHist = garment.totalReceived !== undefined && garment.totalReceived !== null
-    ? Number(garment.totalReceived)
-    : Math.max(fromMovs, Number(garment.stock || 0));
-  return Math.max(0, explicitHist + histCorrections);
+  return Math.max(0, Math.max(fromMovs, Number(garment.stock || 0)) + histCorrections);
 }
 
 function getFrontAvailabilityBadge(g) {
@@ -626,9 +626,10 @@ window.quickStep = async function(id, delta) {
     return;
   }
 
+  const prevHist = getGarmentTotalReceived(g);
   g.stock = Math.max(0, Number(g.stock) + delta);
   if (delta > 0) {
-    g.totalReceived = getGarmentTotalReceived(g) + delta;
+    g.totalReceived = prevHist + delta;
   }
   g.updatedAt = Date.now();
 
@@ -905,14 +906,16 @@ movementForm.addEventListener('submit', async e => {
     delta = -qty;
     g.stock = Math.max(0, Number(g.stock) + delta);
   } else if (type === 'RESTOCK') {
+    const prevHist = getGarmentTotalReceived(g);
     delta = qty;
-    g.totalReceived = getGarmentTotalReceived(g) + qty;
+    g.totalReceived = prevHist + qty;
     g.stock = Math.max(0, Number(g.stock) + delta);
   } else {
+    const prevHist = getGarmentTotalReceived(g);
     const newStock = Math.max(0, parseInt(document.getElementById('movQty').value, 10) || 0);
     delta = newStock - Number(g.stock);
     if (delta > 0) {
-      g.totalReceived = getGarmentTotalReceived(g) + delta;
+      g.totalReceived = prevHist + delta;
     }
     g.stock = newStock;
   }
@@ -978,7 +981,9 @@ window.undoMistakeEntry = async function(garmentId) {
   }
   if (!confirm(`¿Quitar 1 unidad del histórico de "${g.name}"? Las unidades disponibles en stock no se moverán.`)) return;
 
-  g.totalReceived = Math.max(0, currentHist - 1);
+  const stockBefore = Number(g.stock) || 0;
+  g.totalReceived = Math.max(0, Math.round(currentHist) - 1);
+  g.stock = stockBefore;
   g.updatedAt = Date.now();
 
   recordMovement({
