@@ -329,14 +329,22 @@ function getFrontAvailabilityBadge(g) {
 
 function renderMetrics() {
   const totalUnits = garments.reduce((sum, g) => sum + Number(g.stock), 0);
-  const totalCost = garments.reduce((sum, g) => sum + Number(g.cost) * Number(g.stock), 0);
+  const remainingStockCost = garments.reduce((sum, g) => sum + Number(g.cost) * Number(g.stock), 0);
+  const expenseMovs = movements.filter(m => m.type === 'EXPENSE');
+  const totalExpenses = expenseMovs.reduce((sum, m) => sum + Number(m.totalValue || 0), 0);
+  const saleMovs = movements.filter(m => m.type === 'SALE');
+  const soldCost = saleMovs.reduce((sum, m) => {
+    const g = garments.find(item => item.id === m.garmentId);
+    const unitCost = g ? Number(g.cost || 0) : 0;
+    return sum + Math.abs(Number(m.deltaQty || 0)) * unitCost;
+  }, 0);
+  const totalCost = Math.max(remainingStockCost, remainingStockCost + soldCost - totalExpenses);
   const totalRetail = garments.reduce((sum, g) => sum + Number(g.price) * Number(g.stock), 0);
-  const margin = totalRetail - totalCost;
+  const margin = totalRetail - remainingStockCost;
 
   const lowCount = garments.filter(g => g.stock > 0 && g.stock <= g.minStock).length;
   const outCount = garments.filter(g => g.stock === 0).length;
 
-  const saleMovs = movements.filter(m => m.type === 'SALE');
   const soldUnits = saleMovs.reduce((sum, m) => sum + Math.abs(Number(m.deltaQty)), 0);
   const soldRevenue = saleMovs.reduce((sum, m) => sum + Number(m.totalValue || 0), 0);
   const collectedRevenue = saleMovs.reduce((sum, m) => {
@@ -344,9 +352,6 @@ function renderMetrics() {
     const paid = m.paidAmount !== undefined ? Number(m.paidAmount) : total;
     return sum + Math.min(total, Math.max(0, paid));
   }, 0);
-
-  const expenseMovs = movements.filter(m => m.type === 'EXPENSE');
-  const totalExpenses = expenseMovs.reduce((sum, m) => sum + Number(m.totalValue || 0), 0);
   const netProfit = collectedRevenue - totalExpenses;
 
   const creditMovs = saleMovs.filter(m => Number(m.remainingBalance || 0) > 0);
@@ -355,6 +360,11 @@ function renderMetrics() {
   document.getElementById('mUnits').textContent = totalUnits.toLocaleString('es-CO');
   document.getElementById('mRefs').textContent = `${garments.length} ${garments.length === 1 ? 'referencia activa' : 'referencias activas'}`;
   document.getElementById('mCost').textContent = formatCOP(totalCost);
+  const mCostCard = document.getElementById('mCost')?.closest('.metric-card');
+  const mCostHint = mCostCard?.querySelector('.metric-hint');
+  if (mCostHint) {
+    mCostHint.textContent = `Stock actual: ${formatCOP(remainingStockCost)} · Egresos: -${formatCOP(totalExpenses)}`;
+  }
   document.getElementById('mRetail').textContent = formatCOP(totalRetail);
   document.getElementById('mMargin').textContent = `Margen bruto est.: ${formatCOP(margin)}`;
   document.getElementById('mSoldRevenue').textContent = formatCOP(collectedRevenue);
