@@ -339,10 +339,15 @@ function renderMetrics() {
   const saleMovs = movements.filter(m => m.type === 'SALE');
   const soldUnits = saleMovs.reduce((sum, m) => sum + Math.abs(Number(m.deltaQty)), 0);
   const soldRevenue = saleMovs.reduce((sum, m) => sum + Number(m.totalValue || 0), 0);
+  const collectedRevenue = saleMovs.reduce((sum, m) => {
+    const total = Number(m.totalValue || 0);
+    const paid = m.paidAmount !== undefined ? Number(m.paidAmount) : total;
+    return sum + Math.min(total, Math.max(0, paid));
+  }, 0);
 
   const expenseMovs = movements.filter(m => m.type === 'EXPENSE');
   const totalExpenses = expenseMovs.reduce((sum, m) => sum + Number(m.totalValue || 0), 0);
-  const netProfit = soldRevenue - totalExpenses;
+  const netProfit = collectedRevenue - totalExpenses;
 
   const creditMovs = saleMovs.filter(m => Number(m.remainingBalance || 0) > 0);
   const totalPending = creditMovs.reduce((sum, m) => sum + Number(m.remainingBalance || 0), 0);
@@ -352,8 +357,8 @@ function renderMetrics() {
   document.getElementById('mCost').textContent = formatCOP(totalCost);
   document.getElementById('mRetail').textContent = formatCOP(totalRetail);
   document.getElementById('mMargin').textContent = `Margen bruto est.: ${formatCOP(margin)}`;
-  document.getElementById('mSoldRevenue').textContent = formatCOP(soldRevenue);
-  document.getElementById('mSoldUnits').textContent = `${soldUnits} ${soldUnits === 1 ? 'prenda vendida' : 'prendas vendidas'}`;
+  document.getElementById('mSoldRevenue').textContent = formatCOP(collectedRevenue);
+  document.getElementById('mSoldUnits').textContent = `${soldUnits} ${soldUnits === 1 ? 'prenda vendida' : 'prendas vendidas'} · Facturado: ${formatCOP(soldRevenue)}`;
 
   const mExpensesEl = document.getElementById('mExpenses');
   const mExpensesDetailEl = document.getElementById('mExpensesDetail');
@@ -375,10 +380,18 @@ function renderMetrics() {
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
   const todaySales = saleMovs.filter(m => Number(m.at) >= todayStart.getTime());
-  const todayRevenue = todaySales.reduce((sum, m) => sum + Number(m.totalValue || 0), 0);
+  const todayRevenue = todaySales.reduce((sum, m) => {
+    const total = Number(m.totalValue || 0);
+    const paid = m.paidAmount !== undefined ? Number(m.paidAmount) : total;
+    return sum + Math.min(total, Math.max(0, paid));
+  }, 0);
   const todayCash = todaySales
     .filter(m => (m.payMethod || 'Efectivo') === 'Efectivo')
-    .reduce((sum, m) => sum + Number(m.totalValue || 0), 0);
+    .reduce((sum, m) => {
+      const total = Number(m.totalValue || 0);
+      const paid = m.paidAmount !== undefined ? Number(m.paidAmount) : total;
+      return sum + Math.min(total, Math.max(0, paid));
+    }, 0);
   const todayDigital = todayRevenue - todayCash;
 
   const mTodayRev = document.getElementById('mTodayRevenue');
@@ -1343,7 +1356,11 @@ function renderAnalytics() {
     const end = start + 86400000;
     const total = saleMovs
       .filter(m => Number(m.at) >= start && Number(m.at) < end)
-      .reduce((s, m) => s + Number(m.totalValue || 0), 0);
+      .reduce((s, m) => {
+        const total = Number(m.totalValue || 0);
+        const paid = m.paidAmount !== undefined ? Number(m.paidAmount) : total;
+        return s + Math.min(total, Math.max(0, paid));
+      }, 0);
     weekSum += total;
     days.push({
       label: i === 0 ? 'Hoy' : dayNames[d.getDay()],
@@ -1375,7 +1392,9 @@ function renderAnalytics() {
     const key = m.name || 'Prenda';
     if (!agg[key]) agg[key] = { name: key, units: 0, rev: 0 };
     agg[key].units += Math.abs(Number(m.deltaQty) || 0);
-    agg[key].rev += Number(m.totalValue || 0);
+    const total = Number(m.totalValue || 0);
+    const paid = m.paidAmount !== undefined ? Number(m.paidAmount) : total;
+    agg[key].rev += Math.min(total, Math.max(0, paid));
   });
 
   const topArr = Object.values(agg).sort((a, b) => b.units - a.units || b.rev - a.rev).slice(0, 5);
