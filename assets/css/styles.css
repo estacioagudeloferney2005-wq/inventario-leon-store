@@ -201,6 +201,17 @@ body {
   color: #111;
 }
 
+.btn-amber-soft {
+  background: var(--amber-soft);
+  color: var(--amber);
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+.btn-amber-soft:hover {
+  background: var(--amber);
+  color: #111;
+}
+
 /* Metrics */
 .metrics-grid {
   display: grid;

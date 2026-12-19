@@ -286,15 +286,23 @@ function toast(msg) {
   setTimeout(() => el.remove(), 2600);
 }
 
-function recordMovement({ garmentId, name, type, deltaQty, unitPrice, reason, payMethod = 'Efectivo', buyerName = '' }) {
+function recordMovement({ garmentId, name, type, deltaQty, unitPrice, reason, payMethod = 'Efectivo', buyerName = '', paidAmount = null }) {
+  const totalValue = type === 'SALE' ? Math.abs(deltaQty) * (Number(unitPrice) || 0) : 0;
+  const finalPaid = type === 'SALE'
+    ? (paidAmount !== null ? Math.min(totalValue, Math.max(0, Number(paidAmount) || 0)) : totalValue)
+    : 0;
+  const remainingBalance = type === 'SALE' ? Math.max(0, totalValue - finalPaid) : 0;
+
   movements.unshift({
     id: 'mov-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
     garmentId,
     name,
-    type, // 'CREATE' | 'SALE' | 'RESTOCK' | 'ADJUST' | 'EDIT'
+    type, // 'CREATE' | 'SALE' | 'RESTOCK' | 'ADJUST' | 'EDIT' | 'EXPENSE'
     deltaQty,
     unitPrice: Number(unitPrice) || 0,
-    totalValue: type === 'SALE' ? Math.abs(deltaQty) * (Number(unitPrice) || 0) : 0,
+    totalValue,
+    paidAmount: finalPaid,
+    remainingBalance,
     payMethod: type === 'SALE' ? payMethod : '',
     buyerName: type === 'SALE' ? String(buyerName || '').trim() : '',
     reason: (reason || '').trim(),
@@ -336,6 +344,9 @@ function renderMetrics() {
   const totalExpenses = expenseMovs.reduce((sum, m) => sum + Number(m.totalValue || 0), 0);
   const netProfit = soldRevenue - totalExpenses;
 
+  const creditMovs = saleMovs.filter(m => Number(m.remainingBalance || 0) > 0);
+  const totalPending = creditMovs.reduce((sum, m) => sum + Number(m.remainingBalance || 0), 0);
+
   document.getElementById('mUnits').textContent = totalUnits.toLocaleString('es-CO');
   document.getElementById('mRefs').textContent = `${garments.length} ${garments.length === 1 ? 'referencia activa' : 'referencias activas'}`;
   document.getElementById('mCost').textContent = formatCOP(totalCost);
@@ -350,6 +361,13 @@ function renderMetrics() {
   if (mExpensesEl) mExpensesEl.textContent = formatCOP(totalExpenses);
   if (mExpensesDetailEl) mExpensesDetailEl.textContent = `${expenseMovs.length} ${expenseMovs.length === 1 ? 'compra / gasto' : 'compras / gastos'}`;
   if (mNetProfitEl) mNetProfitEl.textContent = formatCOP(netProfit);
+
+  const mPendingEl = document.getElementById('mPendingBalance');
+  const mPendingDetailEl = document.getElementById('mPendingDetail');
+  const creditCountEl = document.getElementById('creditCount');
+  if (mPendingEl) mPendingEl.textContent = formatCOP(totalPending);
+  if (mPendingDetailEl) mPendingDetailEl.textContent = `${creditMovs.length} ${creditMovs.length === 1 ? 'venta con saldo pendiente' : 'ventas con saldo pendiente'}`;
+  if (creditCountEl) creditCountEl.textContent = creditMovs.length;
   document.getElementById('mAlerts').textContent = lowCount + outCount;
   document.getElementById('mAlertsDetail').textContent = `${lowCount} bajas · 0 agotadas`.replace('0 agotadas', `${outCount} agotadas`);
   document.getElementById('movCount').textContent = movements.length;
@@ -686,6 +704,10 @@ window.openMovementModal = function(id, defaultType = 'SALE') {
   document.getElementById('movPayMethod').value = 'Efectivo';
   document.getElementById('movCashReceived').value = '';
   document.getElementById('movChangePreview').textContent = '';
+  const abonoInput = document.getElementById('movAbonoAmount');
+  if (abonoInput) abonoInput.value = '';
+  const pendingPrev = document.getElementById('movPendingPreview');
+  if (pendingPrev) pendingPrev.textContent = '';
   document.getElementById('movBuyer').value = '';
   refreshBuyerSuggestions();
 
@@ -704,18 +726,41 @@ function updateSaleCalculator() {
   const saleTotalWrap = document.getElementById('saleTotalWrap');
   const cashCalcWrap = document.getElementById('cashCalcWrap');
   const buyerNameWrap = document.getElementById('buyerNameWrap');
+  const payVal = document.getElementById('movPayMethod').value;
   const isSale = type === 'SALE';
-  const isCash = document.getElementById('movPayMethod').value === 'Efectivo';
+  const isCash = payVal === 'Efectivo';
+  const isAbono = payVal === 'Abono';
+  const abonoWrap = document.getElementById('abonoWrap');
 
   payMethodWrap.hidden = !isSale;
   saleTotalWrap.hidden = !isSale;
   cashCalcWrap.hidden = !(isSale && isCash);
+  if (abonoWrap) abonoWrap.hidden = !(isSale && isAbono);
   if (buyerNameWrap) buyerNameWrap.hidden = !isSale;
 
   if (!isSale || !g) return;
 
   const total = qty * Number(g.price || 0);
   document.getElementById('movSaleTotal').textContent = formatCOP(total);
+
+  if (isAbono) {
+    const abono = Math.max(0, Number(document.getElementById('movAbonoAmount').value) || 0);
+    const pending = Math.max(0, total - abono);
+    const pendingPrev = document.getElementById('movPendingPreview');
+    if (pendingPrev) {
+      if (abono <= 0) {
+        pendingPrev.style.color = 'var(--amber)';
+        pendingPrev.textContent = `Saldo pendiente: ${formatCOP(total)}`;
+      } else if (pending === 0) {
+        pendingPrev.style.color = 'var(--green)';
+        pendingPrev.textContent = '¡Pago completo! No queda saldo pendiente.';
+      } else {
+        pendingPrev.style.color = 'var(--amber)';
+        pendingPrev.textContent = `Saldo pendiente: ${formatCOP(pending)}`;
+      }
+    }
+    return;
+  }
 
   const received = Number(document.getElementById('movCashReceived').value) || 0;
   const preview = document.getElementById('movChangePreview');
@@ -739,6 +784,8 @@ document.getElementById('movType').addEventListener('change', updateSaleCalculat
 document.getElementById('movQty').addEventListener('input', updateSaleCalculator);
 document.getElementById('movPayMethod').addEventListener('change', updateSaleCalculator);
 document.getElementById('movCashReceived').addEventListener('input', updateSaleCalculator);
+const movAbonoEl = document.getElementById('movAbonoAmount');
+if (movAbonoEl) movAbonoEl.addEventListener('input', updateSaleCalculator);
 
 document.querySelectorAll('.quick-cash-row button').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -786,15 +833,21 @@ movementForm.addEventListener('submit', async e => {
   }
   g.updatedAt = Date.now();
 
+  const selectedPayMethod = document.getElementById('movPayMethod').value;
+  const abonoVal = selectedPayMethod === 'Abono'
+    ? Math.max(0, Number(document.getElementById('movAbonoAmount').value) || 0)
+    : null;
+
   recordMovement({
     garmentId: g.id,
     name: g.name,
     type,
     deltaQty: delta,
     unitPrice: g.price,
-    payMethod: document.getElementById('movPayMethod').value,
+    payMethod: selectedPayMethod,
     buyerName: document.getElementById('movBuyer').value.trim(),
-    reason
+    reason,
+    paidAmount: abonoVal
   });
 
   await persistAll();
@@ -856,9 +909,13 @@ function openKardex() {
     listEl.innerHTML = movements.map(m => {
       const isExpense = m.type === 'EXPENSE';
       const sign = m.deltaQty > 0 ? `+${m.deltaQty}` : `${m.deltaQty}`;
+      const pendingBal = Number(m.remainingBalance || 0);
+      const pendingBadge = (m.type === 'SALE' && pendingBal > 0)
+        ? ` <span style="color:var(--amber); font-weight:700;">(Debe: ${formatCOP(pendingBal)})</span>`
+        : '';
       const totalTag = isExpense
         ? `<strong>- ${formatCOP(m.totalValue || 0)}</strong>`
-        : (m.type === 'SALE' && m.totalValue > 0 ? ` · <strong>${formatCOP(m.totalValue)}</strong>` : '');
+        : (m.type === 'SALE' && m.totalValue > 0 ? ` · <strong>${formatCOP(m.totalValue)}</strong>${pendingBadge}` : '');
       const delTitle = m.type === 'SALE' ? 'Eliminar venta y devolver stock' : 'Eliminar movimiento';
       const qtyHtml = isExpense ? `<span class="qty-pill" style="color:var(--red);">Egreso</span>` : `<span class="qty-pill">${sign} u.</span>`;
       const valColor = isExpense ? 'var(--red)' : 'var(--green)';
@@ -1161,3 +1218,89 @@ if (expenseForm) {
     toast(`Egreso registrado: -${formatCOP(amount)}`);
   });
 }
+
+
+/* =========================================================
+   GESTIÓN DE ABONOS Y SALDOS PENDIENTES
+   ========================================================= */
+const btnCredits = document.getElementById('btnCredits');
+const creditsModal = document.getElementById('creditsModal');
+const closeCreditsModalBtn = document.getElementById('closeCreditsModal');
+
+function openCreditsModal() {
+  const listEl = document.getElementById('creditsList');
+  if (!listEl || !creditsModal) return;
+
+  const creditMovs = movements.filter(m => m.type === 'SALE' && Number(m.remainingBalance || 0) > 0);
+
+  if (creditMovs.length === 0) {
+    listEl.innerHTML = `<div class="empty-box"><p>No hay saldos pendientes por cobrar.</p></div>`;
+  } else {
+    listEl.innerHTML = creditMovs.map(m => {
+      const total = Number(m.totalValue || 0);
+      const paid = Number(m.paidAmount || 0);
+      const pending = Number(m.remainingBalance || 0);
+      return `
+        <div class="kardex-row">
+          <div>
+            <strong>${escapeText(m.name)}${m.buyerName ? ' · ' + escapeText(m.buyerName) : ''}</strong>
+            <small>${formatDateTime(m.at)} · Total: ${formatCOP(total)} · Abonado: ${formatCOP(paid)}</small>
+          </div>
+          <div style="text-align:right; white-space:nowrap;">
+            <span class="qty-pill" style="color:var(--amber);">Debe: ${formatCOP(pending)}</span>
+            <div class="kardex-actions">
+              <button type="button" class="mini-btn sell" onclick="addPaymentToCredit('${escapeText(m.id)}')">Registrar abono</button>
+              <button type="button" class="mini-btn" onclick="markCreditPaid('${escapeText(m.id)}')">Saldar todo</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+  creditsModal.classList.add('open');
+}
+
+function closeCreditsModal() {
+  if (creditsModal) creditsModal.classList.remove('open');
+}
+
+window.addPaymentToCredit = async function(movId) {
+  const m = movements.find(item => item.id === movId);
+  if (!m) return;
+  const pending = Number(m.remainingBalance || 0);
+  const input = prompt(`¿Cuánto abona el cliente? (Saldo pendiente: ${formatCOP(pending)})`, String(pending));
+  if (input === null) return;
+  const amount = Math.max(0, parseFloat(input) || 0);
+  if (amount <= 0) {
+    toast('Ingresa un monto válido');
+    return;
+  }
+  m.paidAmount = Math.min(Number(m.totalValue || 0), Number(m.paidAmount || 0) + amount);
+  m.remainingBalance = Math.max(0, Number(m.totalValue || 0) - m.paidAmount);
+  await persistAll();
+  renderMetrics();
+  openCreditsModal();
+  toast(m.remainingBalance === 0 ? `¡Saldo completado para ${m.name}!` : `Abono registrado: ${formatCOP(amount)}`);
+};
+
+window.markCreditPaid = async function(movId) {
+  const m = movements.find(item => item.id === movId);
+  if (!m) return;
+  m.paidAmount = Number(m.totalValue || 0);
+  m.remainingBalance = 0;
+  await persistAll();
+  renderMetrics();
+  openCreditsModal();
+  toast(`¡Venta saldada: ${m.name}!`);
+};
+
+if (btnCredits) btnCredits.addEventListener('click', openCreditsModal);
+if (closeCreditsModalBtn) closeCreditsModalBtn.addEventListener('click', closeCreditsModal);
+if (creditsModal) {
+  creditsModal.addEventListener('click', e => {
+    if (e.target === creditsModal) closeCreditsModal();
+  });
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeCreditsModal();
+});

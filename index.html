@@ -55,6 +55,9 @@
         <button type="button" class="btn btn-secondary" id="btnKardex">
           Historial (<span id="movCount">0</span>)
         </button>
+        <button type="button" class="btn btn-amber-soft" id="btnCredits" title="Ver y cobrar saldos pendientes (abonos / fiados)">
+          Abonos (<span id="creditCount">0</span>)
+        </button>
         <button type="button" class="btn btn-danger-soft" id="btnNewExpense" title="Restar compra o gasto del local de las ganancias">
           - Registrar Egreso
         </button>
@@ -100,6 +103,12 @@
         <span class="metric-label">Ganancia neta (Caja)</span>
         <strong class="metric-value accent-green" id="mNetProfit">$0</strong>
         <span class="metric-hint">Ventas menos egresos</span>
+      </article>
+
+      <article class="metric-card">
+        <span class="metric-label">Por cobrar (Abonos)</span>
+        <strong class="metric-value accent-amber" id="mPendingBalance">$0</strong>
+        <span class="metric-hint" id="mPendingDetail">0 ventas con saldo pendiente</span>
       </article>
 
       <article class="metric-card">
@@ -339,6 +348,7 @@
               <select id="movPayMethod" class="field">
                 <option value="Efectivo">Efectivo</option>
                 <option value="Transferencia">Transferencia / Nequi / Daviplata</option>
+                <option value="Abono">Abono / Pago parcial (queda saldo)</option>
               </select>
             </div>
 
@@ -357,6 +367,12 @@
                 <button type="button" class="mini-btn" data-cash="100000">$100.000</button>
               </div>
               <p id="movChangePreview" style="margin-top:8px; font-weight:700; font-size:0.95rem;"></p>
+            </div>
+
+            <div class="form-col span-2" id="abonoWrap" hidden>
+              <label for="movAbonoAmount">¿Cuánto abona hoy el cliente? (COP) *</label>
+              <input type="number" id="movAbonoAmount" class="field" min="0" step="100" placeholder="Ej. 40000" />
+              <p id="movPendingPreview" style="margin-top:8px; font-weight:700; font-size:0.95rem; color:var(--amber);"></p>
             </div>
 
             <div class="form-col span-2" id="buyerNameWrap">
@@ -448,6 +464,22 @@
           <button type="submit" class="btn btn-primary">Descontar de ganancias</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal: Abonos y Saldos Pendientes -->
+  <div class="backdrop" id="creditsModal" role="dialog" aria-modal="true" aria-labelledby="creditsTitle">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h2 id="creditsTitle">Abonos y Saldos Pendientes</h2>
+        <button type="button" class="close-x" id="closeCreditsModal" aria-label="Cerrar">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="kardex-toolbar">
+          <span class="muted-text" id="creditsSummaryText">Ventas con pago parcial pendientes por terminar de pagar</span>
+        </div>
+        <div class="kardex-list" id="creditsList"></div>
+      </div>
     </div>
   </div>
 
