@@ -322,11 +322,13 @@ function getGarmentTotalReceived(garment) {
   const fromMovs = gMovs
     .filter(m => m.type === 'CREATE' || m.type === 'RESTOCK' || (m.type === 'ADJUST' && Number(m.deltaQty) > 0))
     .reduce((sum, m) => sum + Math.max(0, Number(m.deltaQty) || 0), 0);
-  const soldQty = gMovs
-    .filter(m => m.type === 'SALE')
-    .reduce((sum, m) => sum + Math.abs(Number(m.deltaQty) || 0), 0);
-  const baseline = Math.max(Number(garment.totalReceived || 0), Number(garment.stock || 0) + soldQty);
-  return Math.max(fromMovs, baseline);
+  const histCorrections = gMovs
+    .filter(m => m.type === 'HIST_FIX')
+    .reduce((sum, m) => sum + Number(m.deltaQty || 0), 0);
+  const explicitHist = garment.totalReceived !== undefined && garment.totalReceived !== null
+    ? Number(garment.totalReceived)
+    : Math.max(fromMovs, Number(garment.stock || 0));
+  return Math.max(0, explicitHist + histCorrections);
 }
 
 function getFrontAvailabilityBadge(g) {
@@ -554,7 +556,7 @@ function render() {
         <td class="align-right">
           <div class="action-group">
             <button type="button" class="mini-btn sell" onclick="openMovementModal('${g.id}', 'SALE')">Venta / Entrada</button>
-            <button type="button" class="mini-btn" title="Quitar 1 unidad del stock y del histórico si la registraste por error" onclick="undoMistakeEntry('${g.id}')">Quitar error (-1)</button>
+            <button type="button" class="mini-btn" title="Quitar 1 unidad solo del histórico sin mover el stock disponible" onclick="undoMistakeEntry('${g.id}')">Quitar error (-1)</button>
             <button type="button" class="mini-btn del" title="Eliminar la última venta registrada de esta prenda y devolver stock" onclick="undoLastSaleForGarment('${g.id}')">Eliminar venta</button>
             <button type="button" class="mini-btn" onclick="openEditGarment('${g.id}')">Editar</button>
             <button type="button" class="mini-btn del" onclick="removeGarment('${g.id}')">Borrar</button>
@@ -969,46 +971,28 @@ window.deleteMovement = async function(movId) {
 window.undoMistakeEntry = async function(garmentId) {
   const g = garments.find(item => item.id === garmentId);
   if (!g) return;
-  const currentStock = Number(g.stock) || 0;
   const currentHist = getGarmentTotalReceived(g);
-  if (currentStock <= 0 && currentHist <= 0) {
-    toast(`"${g.name}" ya está en 0`);
+  if (currentHist <= 0) {
+    toast(`El histórico de "${g.name}" ya está en 0`);
     return;
   }
-  if (!confirm(`¿Eliminar 1 unidad registrada por error de "${g.name}"? Se restará 1 del stock y del histórico.`)) return;
+  if (!confirm(`¿Quitar 1 unidad del histórico de "${g.name}"? Las unidades disponibles en stock no se moverán.`)) return;
 
-  g.stock = Math.max(0, currentStock - 1);
-  g.totalReceived = Math.max(g.stock, currentHist - 1);
+  g.totalReceived = Math.max(0, currentHist - 1);
   g.updatedAt = Date.now();
 
-  // Si el último movimiento fue una entrada/alta/ajuste positivo, lo marcamos o registramos corrección
-  const lastEntryIdx = movements.findIndex(m =>
-    m.garmentId === garmentId &&
-    (m.type === 'RESTOCK' || m.type === 'CREATE' || (m.type === 'ADJUST' && Number(m.deltaQty) > 0))
-  );
-  if (lastEntryIdx !== -1) {
-    const m = movements[lastEntryIdx];
-    const qty = Number(m.deltaQty) || 0;
-    if (qty > 1) {
-      m.deltaQty = qty - 1;
-      m.reason = (m.reason ? m.reason + ' · ' : '') + 'Corrección (-1)';
-    } else {
-      movements.splice(lastEntryIdx, 1);
-    }
-  } else {
-    recordMovement({
-      garmentId: g.id,
-      name: g.name,
-      type: 'ADJUST',
-      deltaQty: -1,
-      unitPrice: g.price,
-      reason: 'Corrección por registro equivocado (-1)'
-    });
-  }
+  recordMovement({
+    garmentId: g.id,
+    name: g.name,
+    type: 'HIST_FIX',
+    deltaQty: -1,
+    unitPrice: g.price,
+    reason: 'Corrección de histórico (-1, sin mover stock)'
+  });
 
   await persistAll();
   render();
-  toast(`Se eliminó 1 unidad registrada de "${g.name}"`);
+  toast(`Histórico de "${g.name}" actualizado (-1 u.); stock intacto`);
 };
 
 window.undoLastSaleForGarment = async function(garmentId) {
@@ -1032,6 +1016,7 @@ function openKardex() {
       EXPENSE: 'Egreso',
       RESTOCK: 'Entrada',
       ADJUST: 'Ajuste',
+      HIST_FIX: 'Histórico',
       EDIT: 'Edición'
     };
     listEl.innerHTML = movements.map(m => {
