@@ -1268,15 +1268,23 @@ function openCreditsModal() {
       const total = Number(m.totalValue || 0);
       const paid = Number(m.paidAmount || 0);
       const pending = Number(m.remainingBalance || 0);
+      const buyerLabel = m.buyerName ? escapeText(m.buyerName) : 'Sin nombre registrado';
+      const buyerBadgeStyle = m.buyerName
+        ? 'display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:999px; background:var(--cyan-soft); color:var(--cyan); font-size:0.76rem; font-weight:700; margin-left:6px;'
+        : 'display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:999px; background:rgba(255,255,255,0.06); color:var(--ink-faint); font-size:0.74rem; font-weight:600; margin-left:6px;';
       return `
         <div class="kardex-row">
           <div>
-            <strong>${escapeText(m.name)}${m.buyerName ? ' · ' + escapeText(m.buyerName) : ''}</strong>
-            <small>${formatDateTime(m.at)} · Total: ${formatCOP(total)} · Abonado: ${formatCOP(paid)}</small>
+            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px;">
+              <strong>${escapeText(m.name)}</strong>
+              <span style="${buyerBadgeStyle}">👤 ${buyerLabel}</span>
+            </div>
+            <small>Deudor: <strong>${buyerLabel}</strong> · ${formatDateTime(m.at)} · Total: ${formatCOP(total)} · Abonado: ${formatCOP(paid)}</small>
           </div>
           <div style="text-align:right; white-space:nowrap;">
             <span class="qty-pill" style="color:var(--amber);">Debe: ${formatCOP(pending)}</span>
             <div class="kardex-actions">
+              <button type="button" class="mini-btn" onclick="editCreditBuyer('${escapeText(m.id)}')">${m.buyerName ? 'Cambiar nombre' : 'Agregar nombre'}</button>
               <button type="button" class="mini-btn sell" onclick="addPaymentToCredit('${escapeText(m.id)}')">Registrar abono</button>
               <button type="button" class="mini-btn" onclick="markCreditPaid('${escapeText(m.id)}')">Saldar todo</button>
             </div>
@@ -1291,6 +1299,19 @@ function openCreditsModal() {
 function closeCreditsModal() {
   if (creditsModal) creditsModal.classList.remove('open');
 }
+
+
+window.editCreditBuyer = async function(movId) {
+  const m = movements.find(item => item.id === movId);
+  if (!m) return;
+  const nextName = prompt('Nombre de la persona que debe:', m.buyerName || '');
+  if (nextName === null) return;
+  m.buyerName = nextName.trim();
+  await persistAll();
+  render();
+  openCreditsModal();
+  toast(m.buyerName ? `Deudor actualizado: ${m.buyerName}` : 'Nombre de deudor eliminado');
+};
 
 window.addPaymentToCredit = async function(movId) {
   const m = movements.find(item => item.id === movId);
