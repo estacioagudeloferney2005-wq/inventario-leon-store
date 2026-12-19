@@ -341,16 +341,17 @@ function renderMetrics() {
   // Capital en costo: inversión acumulada (stock actual + costo de lo vendido), solo baja con EGRESOS
   const investedBase = remainingStockCost + soldCost;
   const totalCost = Math.max(0, investedBase - totalExpenses);
-  const totalRetail = garments.reduce((sum, g) => sum + Number(g.price) * Number(g.stock), 0);
-  const currentMargin = totalRetail - remainingStockCost;
-  const soldGain = saleMovs.reduce((sum, m) => {
+  const remainingStockRetail = garments.reduce((sum, g) => sum + Number(g.price) * Number(g.stock), 0);
+  const soldRetail = saleMovs.reduce((sum, m) => {
+    const total = Math.round(Number(m.totalValue || 0));
+    if (total > 0) return sum + total;
     const g = garments.find(item => item.id === m.garmentId);
-    const unitCost = g ? Number(g.cost || 0) : 0;
     const unitPrice = Number(m.unitPrice || (g ? g.price : 0) || 0);
-    const qty = Math.abs(Number(m.deltaQty || 0));
-    return sum + Math.max(0, (unitPrice - unitCost) * qty);
+    return sum + Math.abs(Number(m.deltaQty || 0)) * unitPrice;
   }, 0);
-  const margin = Math.max(0, currentMargin + soldGain);
+  // Total que se tendrá al vender todos los productos (lo ya vendido + el valor de venta del stock restante)
+  const totalRetail = remainingStockRetail + soldRetail;
+  const margin = totalRetail - remainingStockCost;
 
   const lowCount = garments.filter(g => g.stock > 0 && g.stock <= g.minStock).length;
   const outCount = garments.filter(g => g.stock === 0).length;
@@ -376,8 +377,8 @@ function renderMetrics() {
   if (mCostHint) {
     mCostHint.textContent = `Stock actual: ${formatCOP(remainingStockCost)} · Egresos: -${formatCOP(totalExpenses)}`;
   }
-  document.getElementById('mRetail').textContent = formatCOP(margin);
-  document.getElementById('mMargin').textContent = `Valor venta stock: ${formatCOP(totalRetail)}`;
+  document.getElementById('mRetail').textContent = formatCOP(totalRetail);
+  document.getElementById('mMargin').textContent = `Stock por vender: ${formatCOP(remainingStockRetail)} · Margen est.: ${formatCOP(margin)}`;
   document.getElementById('mSoldRevenue').textContent = formatCOP(collectedRevenue);
   document.getElementById('mSoldUnits').textContent = `${soldUnits} ${soldUnits === 1 ? 'prenda vendida' : 'prendas vendidas'} · Facturado: ${formatCOP(soldRevenue)}`;
 
