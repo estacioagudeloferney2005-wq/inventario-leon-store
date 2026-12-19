@@ -733,10 +733,23 @@ function updateSaleCalculator() {
   const abonoWrap = document.getElementById('abonoWrap');
 
   payMethodWrap.hidden = !isSale;
+  payMethodWrap.style.display = isSale ? '' : 'none';
+
   saleTotalWrap.hidden = !isSale;
+  saleTotalWrap.style.display = isSale ? '' : 'none';
+
   cashCalcWrap.hidden = !(isSale && isCash);
-  if (abonoWrap) abonoWrap.hidden = !(isSale && isAbono);
-  if (buyerNameWrap) buyerNameWrap.hidden = !isSale;
+  cashCalcWrap.style.display = (isSale && isCash) ? '' : 'none';
+
+  if (abonoWrap) {
+    abonoWrap.hidden = !(isSale && isAbono);
+    abonoWrap.style.display = (isSale && isAbono) ? '' : 'none';
+  }
+
+  if (buyerNameWrap) {
+    buyerNameWrap.hidden = !isSale;
+    buyerNameWrap.style.display = isSale ? '' : 'none';
+  }
 
   if (!isSale || !g) return;
 
@@ -929,6 +942,7 @@ function openKardex() {
             ${qtyHtml}
             <div style="font-size:0.78rem; color:${valColor}; margin-top:3px;">${totalTag}</div>
             <div class="kardex-actions">
+              ${m.type === 'SALE' ? `<button type="button" class="mini-btn" style="padding:4px 8px; font-size:0.74rem;" onclick="openReceiptModal('${escapeText(m.id)}')">Recibo</button>` : ''}
               <button type="button" class="kardex-del-btn" title="${delTitle}" onclick="deleteMovement('${escapeText(m.id)}')">Eliminar</button>
             </div>
           </div>
@@ -1006,6 +1020,7 @@ btnOnlyAlerts.addEventListener('click', () => {
     console.error('Fallo al iniciar almacenamiento:', err);
   }
   render();
+  renderAnalytics();
 })();
 
 (() => {
@@ -1278,7 +1293,7 @@ window.addPaymentToCredit = async function(movId) {
   m.paidAmount = Math.min(Number(m.totalValue || 0), Number(m.paidAmount || 0) + amount);
   m.remainingBalance = Math.max(0, Number(m.totalValue || 0) - m.paidAmount);
   await persistAll();
-  renderMetrics();
+  render();
   openCreditsModal();
   toast(m.remainingBalance === 0 ? `¡Saldo completado para ${m.name}!` : `Abono registrado: ${formatCOP(amount)}`);
 };
@@ -1289,7 +1304,7 @@ window.markCreditPaid = async function(movId) {
   m.paidAmount = Number(m.totalValue || 0);
   m.remainingBalance = 0;
   await persistAll();
-  renderMetrics();
+  render();
   openCreditsModal();
   toast(`¡Venta saldada: ${m.name}!`);
 };
@@ -1304,3 +1319,208 @@ if (creditsModal) {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeCreditsModal();
 });
+
+
+/* =========================================================
+   PANEL DE ANALÍTICA (BI): GRÁFICA 7 DÍAS + TOP PRENDAS
+   ========================================================= */
+function renderAnalytics() {
+  const chartEl = document.getElementById('salesBarChart');
+  const weekTotalEl = document.getElementById('biWeekTotal');
+  const topListEl = document.getElementById('topProductsList');
+  if (!chartEl || !topListEl) return;
+
+  const saleMovs = movements.filter(m => m.type === 'SALE');
+  const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+
+  const days = [];
+  let weekSum = 0;
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - i);
+    const start = d.getTime();
+    const end = start + 86400000;
+    const total = saleMovs
+      .filter(m => Number(m.at) >= start && Number(m.at) < end)
+      .reduce((s, m) => s + Number(m.totalValue || 0), 0);
+    weekSum += total;
+    days.push({
+      label: i === 0 ? 'Hoy' : dayNames[d.getDay()],
+      total
+    });
+  }
+
+  if (weekTotalEl) weekTotalEl.textContent = formatCOP(weekSum);
+  const maxVal = Math.max(...days.map(d => d.total), 1);
+
+  chartEl.innerHTML = days.map(d => {
+    const pct = d.total > 0 ? Math.max(8, Math.round((d.total / maxVal) * 100)) : 2;
+    const shortVal = d.total >= 1000000
+      ? '$' + (d.total / 1000000).toFixed(1) + 'M'
+      : (d.total >= 1000 ? '$' + Math.round(d.total / 1000) + 'k' : (d.total > 0 ? '$' + d.total : '$0'));
+    return `
+      <div class="bar-col" title="${d.label}: ${formatCOP(d.total)}">
+        <span class="bar-val">${shortVal}</span>
+        <div class="bar-track">
+          <div class="bar-fill${d.total === 0 ? ' zero' : ''}" style="height:${pct}%"></div>
+        </div>
+        <span class="bar-label">${d.label}</span>
+      </div>
+    `;
+  }).join('');
+
+  const agg = {};
+  saleMovs.forEach(m => {
+    const key = m.name || 'Prenda';
+    if (!agg[key]) agg[key] = { name: key, units: 0, rev: 0 };
+    agg[key].units += Math.abs(Number(m.deltaQty) || 0);
+    agg[key].rev += Number(m.totalValue || 0);
+  });
+
+  const topArr = Object.values(agg).sort((a, b) => b.units - a.units || b.rev - a.rev).slice(0, 5);
+
+  if (topArr.length === 0) {
+    topListEl.innerHTML = `<div class="muted-text" style="padding:18px 0; text-align:center;">Registra ventas para ver tus prendas estrella aquí.</div>`;
+  } else {
+    topListEl.innerHTML = topArr.map((item, idx) => `
+      <div class="top-item">
+        <span class="top-rank">#${idx + 1}</span>
+        <div class="top-info">
+          <strong>${escapeText(item.name)}</strong>
+          <small>${item.units} ${item.units === 1 ? 'unidad vendida' : 'unidades vendidas'}</small>
+        </div>
+        <span class="top-rev">${formatCOP(item.rev)}</span>
+      </div>
+    `).join('');
+  }
+}
+
+const _origRenderMetrics = renderMetrics;
+renderMetrics = function() {
+  _origRenderMetrics();
+  renderAnalytics();
+};
+
+/* =========================================================
+   EXPORTAR A EXCEL / CSV
+   ========================================================= */
+const btnExportCSV = document.getElementById('btnExportCSV');
+if (btnExportCSV) {
+  btnExportCSV.addEventListener('click', () => {
+    if (!garments.length && !movements.length) {
+      toast('No hay datos para exportar');
+      return;
+    }
+    const headers = ['Prenda', 'Marca', 'Categoría', 'Talla', 'Color', 'Stock', 'Costo COP', 'Precio Venta COP', 'Ganancia Unit COP', 'Notas'];
+    const rows = garments.map(g => [
+      `"${String(g.name || '').replace(/"/g, '""')}"`,
+      `"${String(g.brand || '').replace(/"/g, '""')}"`,
+      `"${String(g.category || '').replace(/"/g, '""')}"`,
+      `"${String(g.size || '').replace(/"/g, '""')}"`,
+      `"${String(g.color || '').replace(/"/g, '""')}"`,
+      Number(g.stock) || 0,
+      Number(g.cost) || 0,
+      Number(g.price) || 0,
+      (Number(g.price) || 0) - (Number(g.cost) || 0),
+      `"${String(g.notes || '').replace(/"/g, '""')}"`
+    ].join(','));
+
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `leon-store-inventario-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast('Inventario exportado a Excel (.csv)');
+  });
+}
+
+/* =========================================================
+   COMPROBANTE DE VENTA / ENVIAR POR WHATSAPP
+   ========================================================= */
+const receiptModal = document.getElementById('receiptModal');
+const closeReceiptModalBtn = document.getElementById('closeReceiptModal');
+const btnCopyReceipt = document.getElementById('btnCopyReceipt');
+const btnWhatsAppReceipt = document.getElementById('btnWhatsAppReceipt');
+let currentReceiptText = '';
+
+window.openReceiptModal = function(movId) {
+  const m = movements.find(item => item.id === movId);
+  if (!m || !receiptModal) return;
+
+  const qty = Math.abs(Number(m.deltaQty) || 0);
+  const total = Number(m.totalValue || 0);
+  const paid = m.paidAmount !== undefined ? Number(m.paidAmount) : total;
+  const pending = Number(m.remainingBalance || 0);
+  const dateStr = formatDateTime(m.at);
+
+  currentReceiptText = [
+    'LEON STORE — Comprobante de Venta',
+    'Fecha: ' + dateStr,
+    m.buyerName ? 'Cliente: ' + m.buyerName : null,
+    '--------------------------------',
+    'Prenda: ' + m.name,
+    'Cantidad: ' + qty + ' u.',
+    'Método: ' + (m.payMethod || 'Efectivo'),
+    'Total: ' + formatCOP(total),
+    pending > 0 ? 'Abonado: ' + formatCOP(paid) : null,
+    pending > 0 ? 'Saldo pendiente: ' + formatCOP(pending) : null,
+    '--------------------------------',
+    '¡Gracias por tu compra en LEON STORE!'
+  ].filter(Boolean).join('\n');
+
+  const paper = document.getElementById('receiptPaper');
+  if (paper) {
+    paper.innerHTML = `
+      <div class="r-center">
+        <strong style="font-size:1.1rem; color:var(--cyan);">LEON STORE</strong><br />
+        <small style="color:var(--ink-faint);">${escapeText(dateStr)}</small>
+      </div>
+      ${m.buyerName ? `<div class="r-line"><span>Cliente:</span><strong>${escapeText(m.buyerName)}</strong></div>` : ''}
+      <div class="r-line"><span>Prenda:</span><strong>${escapeText(m.name)}</strong></div>
+      <div class="r-line"><span>Cantidad:</span><span>${qty} u.</span></div>
+      <div class="r-line"><span>Método de pago:</span><span>${escapeText(m.payMethod || 'Efectivo')}</span></div>
+      <div class="r-line r-total"><span>Total:</span><span>${formatCOP(total)}</span></div>
+      ${pending > 0 ? `<div class="r-line"><span>Abonado:</span><span>${formatCOP(paid)}</span></div>` : ''}
+      ${pending > 0 ? `<div class="r-line" style="color:var(--amber);"><span>Saldo pendiente:</span><strong>${formatCOP(pending)}</strong></div>` : ''}
+      <div class="r-center" style="margin-top:12px; margin-bottom:0; color:var(--ink-dim); font-size:0.78rem;">
+        ¡Gracias por tu compra en LEON STORE!
+      </div>
+    `;
+  }
+  receiptModal.classList.add('open');
+};
+
+function closeReceiptModal() {
+  if (receiptModal) receiptModal.classList.remove('open');
+}
+
+if (closeReceiptModalBtn) closeReceiptModalBtn.addEventListener('click', closeReceiptModal);
+if (receiptModal) {
+  receiptModal.addEventListener('click', e => {
+    if (e.target === receiptModal) closeReceiptModal();
+  });
+}
+
+if (btnCopyReceipt) {
+  btnCopyReceipt.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(currentReceiptText);
+      toast('Comprobante copiado al portapapeles');
+    } catch {
+      toast('No se pudo copiar el texto');
+    }
+  });
+}
+
+if (btnWhatsAppReceipt) {
+  btnWhatsAppReceipt.addEventListener('click', () => {
+    const url = 'https://wa.me/?text=' + encodeURIComponent(currentReceiptText);
+    window.open(url, '_blank', 'noopener,noreferrer');
+  });
+}

@@ -45,6 +45,9 @@
       </div>
 
       <div class="top-actions">
+        <button type="button" class="btn btn-secondary" id="btnExportCSV" title="Descargar inventario en Excel / CSV">
+          Exportar Excel
+        </button>
         <button type="button" class="btn btn-secondary" id="btnExportBackup" title="Descargar copia de seguridad con prendas, ventas y logo">
           Exportar respaldo
         </button>
@@ -122,6 +125,30 @@
         <strong class="metric-value accent-amber" id="mAlerts">0</strong>
         <span class="metric-hint" id="mAlertsDetail">0 bajas · 0 agotadas</span>
       </article>
+    </section>
+
+    <!-- Panel de Inteligencia de Negocio (Gráficas y Top Productos) -->
+    <section class="bi-panel" id="biPanel" aria-label="Análisis del negocio">
+      <div class="bi-card bi-chart-card">
+        <div class="bi-head">
+          <div>
+            <h3>Ventas de los últimos 7 días</h3>
+            <span class="bi-sub">Ingresos diarios registrados en caja</span>
+          </div>
+          <span class="bi-badge" id="biWeekTotal">$0</span>
+        </div>
+        <div class="bar-chart" id="salesBarChart"></div>
+      </div>
+
+      <div class="bi-card bi-top-card">
+        <div class="bi-head">
+          <div>
+            <h3>Top Prendas más vendidas</h3>
+            <span class="bi-sub">Basado en unidades vendidas</span>
+          </div>
+        </div>
+        <div class="top-list" id="topProductsList"></div>
+      </div>
     </section>
 
     <!-- Barra de filtros -->
@@ -479,6 +506,23 @@
           <span class="muted-text" id="creditsSummaryText">Ventas con pago parcial pendientes por terminar de pagar</span>
         </div>
         <div class="kardex-list" id="creditsList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Recibo / Comprobante de Venta -->
+  <div class="backdrop" id="receiptModal" role="dialog" aria-modal="true" aria-labelledby="receiptTitle">
+    <div class="modal-card modal-narrow">
+      <div class="modal-head">
+        <h2 id="receiptTitle">Comprobante de Venta</h2>
+        <button type="button" class="close-x" id="closeReceiptModal" aria-label="Cerrar">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="receipt-paper" id="receiptPaper"></div>
+      </div>
+      <div class="modal-foot" style="justify-content:space-between;">
+        <button type="button" class="btn btn-secondary" id="btnCopyReceipt">Copiar texto</button>
+        <button type="button" class="btn btn-primary" id="btnWhatsAppReceipt">Enviar por WhatsApp</button>
       </div>
     </div>
   </div>
