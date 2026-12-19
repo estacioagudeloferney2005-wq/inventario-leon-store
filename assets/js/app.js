@@ -338,7 +338,9 @@ function renderMetrics() {
     const unitCost = g ? Number(g.cost || 0) : 0;
     return sum + Math.abs(Number(m.deltaQty || 0)) * unitCost;
   }, 0);
-  const totalCost = Math.max(remainingStockCost, remainingStockCost + soldCost - totalExpenses);
+  // Capital en costo: inversión acumulada (stock actual + costo de lo vendido), solo baja con EGRESOS
+  const investedBase = remainingStockCost + soldCost;
+  const totalCost = Math.max(0, investedBase - totalExpenses);
   const totalRetail = garments.reduce((sum, g) => sum + Number(g.price) * Number(g.stock), 0);
   const margin = totalRetail - remainingStockCost;
 
@@ -348,9 +350,10 @@ function renderMetrics() {
   const soldUnits = saleMovs.reduce((sum, m) => sum + Math.abs(Number(m.deltaQty)), 0);
   const soldRevenue = saleMovs.reduce((sum, m) => sum + Number(m.totalValue || 0), 0);
   const collectedRevenue = saleMovs.reduce((sum, m) => {
-    const total = Number(m.totalValue || 0);
-    const paid = m.paidAmount !== undefined ? Number(m.paidAmount) : total;
-    return sum + Math.min(total, Math.max(0, paid));
+    const total = Math.round(Number(m.totalValue || 0));
+    const rawPaid = m.paidAmount !== undefined && m.paidAmount !== null ? Number(m.paidAmount) : total;
+    const paid = Math.round(Math.min(total, Math.max(0, rawPaid)));
+    return sum + paid;
   }, 0);
   const netProfit = collectedRevenue - totalExpenses;
 
@@ -1036,7 +1039,22 @@ btnOnlyAlerts.addEventListener('click', () => {
     applyBrandLogo(savedLogo);
 
     garments = await getAllFromStore(STORE_GARMENTS);
-    movements = await getAllFromStore(STORE_MOVEMENTS);
+    movements = (await getAllFromStore(STORE_MOVEMENTS)).map(m => {
+      if (m.type === 'SALE') {
+        const total = Math.round(Number(m.totalValue || 0));
+        const pending = Math.round(Number(m.remainingBalance || 0));
+        const paid = m.paidAmount !== undefined && m.paidAmount !== null
+          ? Math.round(Math.min(total, Math.max(0, Number(m.paidAmount))))
+          : Math.max(0, total - pending);
+        return {
+          ...m,
+          totalValue: total,
+          paidAmount: paid,
+          remainingBalance: Math.max(0, total - paid)
+        };
+      }
+      return m;
+    });
     garments.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     movements.sort((a, b) => (b.at || 0) - (a.at || 0));
   } catch (err) {
@@ -1334,8 +1352,11 @@ window.addPaymentToCredit = async function(movId) {
     toast('Ingresa un monto válido');
     return;
   }
-  m.paidAmount = Math.min(Number(m.totalValue || 0), Number(m.paidAmount || 0) + amount);
-  m.remainingBalance = Math.max(0, Number(m.totalValue || 0) - m.paidAmount);
+  const totalVal = Math.round(Number(m.totalValue || 0));
+  const currentPaid = Math.round(Number(m.paidAmount || 0));
+  const cleanAmount = Math.round(amount);
+  m.paidAmount = Math.min(totalVal, currentPaid + cleanAmount);
+  m.remainingBalance = Math.max(0, totalVal - m.paidAmount);
   await persistAll();
   render();
   openCreditsModal();
