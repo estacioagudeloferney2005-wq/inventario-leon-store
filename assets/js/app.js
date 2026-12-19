@@ -316,6 +316,19 @@ function recordMovement({ garmentId, name, type, deltaQty, unitPrice, reason, pa
 /**
  * Etiqueta de disponibilidad que aparece justo al frente del nombre de cada prenda
  */
+function getGarmentTotalReceived(garment) {
+  const gId = garment.id;
+  const gMovs = movements.filter(m => m.garmentId === gId);
+  const fromMovs = gMovs
+    .filter(m => m.type === 'CREATE' || m.type === 'RESTOCK' || (m.type === 'ADJUST' && Number(m.deltaQty) > 0))
+    .reduce((sum, m) => sum + Math.max(0, Number(m.deltaQty) || 0), 0);
+  const soldQty = gMovs
+    .filter(m => m.type === 'SALE')
+    .reduce((sum, m) => sum + Math.abs(Number(m.deltaQty) || 0), 0);
+  const baseline = Math.max(Number(garment.totalReceived || 0), Number(garment.stock || 0) + soldQty);
+  return Math.max(fromMovs, baseline);
+}
+
 function getFrontAvailabilityBadge(g) {
   const n = Number(g.stock) || 0;
   const min = Number(g.minStock) || 0;
@@ -369,6 +382,9 @@ function renderMetrics() {
   const creditMovs = saleMovs.filter(m => Number(m.remainingBalance || 0) > 0);
   const totalPending = creditMovs.reduce((sum, m) => sum + Number(m.remainingBalance || 0), 0);
 
+  const totalReceivedAll = garments.reduce((sum, g) => sum + getGarmentTotalReceived(g), 0);
+  const mTotalRecEl = document.getElementById('mTotalReceived');
+  if (mTotalRecEl) mTotalRecEl.textContent = totalReceivedAll.toLocaleString('es-CO');
   document.getElementById('mUnits').textContent = totalUnits.toLocaleString('es-CO');
   document.getElementById('mRefs').textContent = `${garments.length} ${garments.length === 1 ? 'referencia activa' : 'referencias activas'}`;
   document.getElementById('mCost').textContent = formatCOP(totalCost);
@@ -535,6 +551,7 @@ function render() {
             <span class="qty-num">${stockNum}</span>
             <button type="button" class="qty-btn" onclick="quickStep('${g.id}', 1)" title="Sumar 1 prenda">+</button>
           </div>
+          <span class="item-sub" style="display:block; margin-top:4px;">Histórico: ${getGarmentTotalReceived(g)} u.</span>
         </td>
         <td>${getStockBadge(g)}</td>
         <td class="align-right">
@@ -584,6 +601,7 @@ function render() {
             <button type="button" class="qty-btn" onclick="quickStep('${g.id}', -1)">−</button>
             <span class="qty-num">${stockNum}</span>
             <button type="button" class="qty-btn" onclick="quickStep('${g.id}', 1)">+</button>
+            <span class="item-sub" style="margin-left:6px;">Hist.: ${getGarmentTotalReceived(g)} u.</span>
           </div>
           <div class="action-group">
             <button type="button" class="mini-btn sell" onclick="openMovementModal('${g.id}', 'SALE')">Venta / Entrada</button>
@@ -608,6 +626,9 @@ window.quickStep = async function(id, delta) {
   }
 
   g.stock = Math.max(0, Number(g.stock) + delta);
+  if (delta > 0) {
+    g.totalReceived = getGarmentTotalReceived(g) + delta;
+  }
   g.updatedAt = Date.now();
 
   recordMovement({
@@ -682,6 +703,8 @@ garmentForm.addEventListener('submit', async e => {
   if (editId) {
     const prev = garments.find(g => g.id === editId);
     const stockDiff = prev ? nextData.stock - Number(prev.stock) : 0;
+    const prevHist = prev ? getGarmentTotalReceived(prev) : nextData.stock;
+    nextData.totalReceived = stockDiff > 0 ? prevHist + stockDiff : prevHist;
     garments = garments.map(g => (g.id === editId ? nextData : g));
     recordMovement({
       garmentId: nextData.id,
@@ -693,6 +716,7 @@ garmentForm.addEventListener('submit', async e => {
     });
     toast(`Prenda "${nextData.name}" actualizada`);
   } else {
+    nextData.totalReceived = nextData.stock;
     garments.unshift(nextData);
     recordMovement({
       garmentId: nextData.id,
@@ -870,9 +894,13 @@ movementForm.addEventListener('submit', async e => {
     delta = -qty;
   } else if (type === 'RESTOCK') {
     delta = qty;
+    g.totalReceived = getGarmentTotalReceived(g) + qty;
   } else {
     const newStock = Math.max(0, parseInt(document.getElementById('movQty').value, 10) || 0);
     delta = newStock - g.stock;
+    if (delta > 0) {
+      g.totalReceived = getGarmentTotalReceived(g) + delta;
+    }
     g.stock = newStock;
   }
 
