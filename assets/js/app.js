@@ -382,9 +382,6 @@ function renderMetrics() {
   const creditMovs = saleMovs.filter(m => Number(m.remainingBalance || 0) > 0);
   const totalPending = creditMovs.reduce((sum, m) => sum + Number(m.remainingBalance || 0), 0);
 
-  const totalReceivedAll = garments.reduce((sum, g) => sum + getGarmentTotalReceived(g), 0);
-  const mTotalRecEl = document.getElementById('mTotalReceived');
-  if (mTotalRecEl) mTotalRecEl.textContent = totalReceivedAll.toLocaleString('es-CO');
   document.getElementById('mUnits').textContent = totalUnits.toLocaleString('es-CO');
   document.getElementById('mRefs').textContent = `${garments.length} ${garments.length === 1 ? 'referencia activa' : 'referencias activas'}`;
   document.getElementById('mCost').textContent = formatCOP(totalCost);
@@ -557,6 +554,7 @@ function render() {
         <td class="align-right">
           <div class="action-group">
             <button type="button" class="mini-btn sell" onclick="openMovementModal('${g.id}', 'SALE')">Venta / Entrada</button>
+            <button type="button" class="mini-btn" title="Quitar 1 unidad del stock y del histórico si la registraste por error" onclick="undoMistakeEntry('${g.id}')">Quitar error (-1)</button>
             <button type="button" class="mini-btn del" title="Eliminar la última venta registrada de esta prenda y devolver stock" onclick="undoLastSaleForGarment('${g.id}')">Eliminar venta</button>
             <button type="button" class="mini-btn" onclick="openEditGarment('${g.id}')">Editar</button>
             <button type="button" class="mini-btn del" onclick="removeGarment('${g.id}')">Borrar</button>
@@ -605,6 +603,7 @@ function render() {
           </div>
           <div class="action-group">
             <button type="button" class="mini-btn sell" onclick="openMovementModal('${g.id}', 'SALE')">Venta / Entrada</button>
+            <button type="button" class="mini-btn" onclick="undoMistakeEntry('${g.id}')">Quitar error (-1)</button>
             <button type="button" class="mini-btn del" onclick="undoLastSaleForGarment('${g.id}')">Eliminar venta</button>
             <button type="button" class="mini-btn" onclick="openEditGarment('${g.id}')">Editar</button>
             <button type="button" class="mini-btn del" onclick="removeGarment('${g.id}')">Borrar</button>
@@ -957,6 +956,51 @@ window.deleteMovement = async function(movId) {
   render();
   if (kardexModal.classList.contains('open')) openKardex();
   toast(esVenta ? `Venta eliminada y stock restaurado (${m.name})` : 'Movimiento eliminado');
+};
+
+window.undoMistakeEntry = async function(garmentId) {
+  const g = garments.find(item => item.id === garmentId);
+  if (!g) return;
+  const currentStock = Number(g.stock) || 0;
+  const currentHist = getGarmentTotalReceived(g);
+  if (currentStock <= 0 && currentHist <= 0) {
+    toast(`"${g.name}" ya está en 0`);
+    return;
+  }
+  if (!confirm(`¿Corregir registro equivocado de "${g.name}"? Se restará 1 unidad del stock y del histórico.`)) return;
+
+  g.stock = Math.max(0, currentStock - 1);
+  g.totalReceived = Math.max(g.stock, currentHist - 1);
+  g.updatedAt = Date.now();
+
+  // Si el último movimiento fue una entrada/alta/ajuste positivo, lo marcamos o registramos corrección
+  const lastEntryIdx = movements.findIndex(m =>
+    m.garmentId === garmentId &&
+    (m.type === 'RESTOCK' || m.type === 'CREATE' || (m.type === 'ADJUST' && Number(m.deltaQty) > 0))
+  );
+  if (lastEntryIdx !== -1) {
+    const m = movements[lastEntryIdx];
+    const qty = Number(m.deltaQty) || 0;
+    if (qty > 1) {
+      m.deltaQty = qty - 1;
+      m.reason = (m.reason ? m.reason + ' · ' : '') + 'Corrección (-1)';
+    } else {
+      movements.splice(lastEntryIdx, 1);
+    }
+  } else {
+    recordMovement({
+      garmentId: g.id,
+      name: g.name,
+      type: 'ADJUST',
+      deltaQty: -1,
+      unitPrice: g.price,
+      reason: 'Corrección por registro equivocado (-1)'
+    });
+  }
+
+  await persistAll();
+  render();
+  toast(`Se eliminó 1 unidad registrada de "${g.name}"`);
 };
 
 window.undoLastSaleForGarment = async function(garmentId) {
